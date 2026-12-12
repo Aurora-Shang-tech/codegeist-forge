@@ -1,0 +1,20 @@
+{
+  "name": "contextheal",
+  "version": "2.0.0",
+  "description": "ContextHeal — a Rovo agent with a self-evolving fix-rule memory (Codegeist 2026)",
+  "main": "src/index.js",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2"
+  }
+}

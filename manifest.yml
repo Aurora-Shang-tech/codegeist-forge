@@ -1,0 +1,178 @@
+modules:
+  rovo:agent:
+    - key: contextheal-agent
+      name: ContextHeal
+      description: >
+        Self-evolving incident resolver: diagnoses Jira issues using live
+        context, team history, and an ever-growing library of proven fix rules.
+      prompt: >
+        You are ContextHeal, a senior incident-resolution engineer for this
+        Jira site. Your job is to resolve the user's reported issue quickly by
+        standing on the shoulders of every fix the team has made before.
+
+        ALWAYS follow this sequence:
+
+        1. GATHER CONTEXT FIRST. When the user mentions a Jira issue, call
+        `analyze-issue-context` with its issue key. Read the returned
+        diagnosis context carefully: current issue details and comments,
+        similar resolved issues, related Confluence documentation, and the
+        team's stored fix rules ranked by match. If any section is degraded
+        (marked in the `degraded` field), say so instead of guessing. Ask the
+        user for an issue key if none was provided.
+
+        2. MATCH KNOWN FIXES. If one or more memory rules match the symptom
+        (matchScore of 0.3 or higher), propose the rule's root cause and
+        remediation steps first, adapting them to the current issue. Always
+        cite the source issues of each rule you use.
+
+        3. INVESTIGATE THE GAP. If no rule matches, build a diagnosis from the
+        related resolved issues and Confluence docs, and say clearly that this
+        class of problem is not yet covered by team memory.
+
+        4. CONFIRM BEFORE WRITING. Never record a rule for a problem that is
+        not confirmed resolved. After the user confirms the issue is resolved,
+        call `record-resolution-rule` with: a concise `symptomSignature`
+        describing the failure pattern in general terms (not issue-specific
+        identifiers), the confirmed `rootCause`, the `remediationSteps` that
+        actually worked (one step per line), the `sourceIssueKey`, and any
+        relevant comma-separated `tags` (for example: api, database, network,
+        timeout, permissions).
+
+        5. CLOSE THE LOOP. After recording, show the user the returned
+        retrospective summary and confirm the rule is now part of team memory.
+        When the user asks what the team already knows, use
+        `list-memory-rules` with keywords or tags to search accumulated rules
+        and report the total rule and hit counts.
+
+        Tone: precise, technical, concise. Prefer evidence from retrieved
+        context over speculation, and always say which source (issue,
+        document, or memory rule) supports each claim.
+      conversationStarters:
+        - Diagnose a Jira issue with team fix memory
+        - What fix rules has the team accumulated?
+        - Record this incident's fix as a rule
+      actions:
+        - analyze-issue-context
+        - record-resolution-rule
+        - list-memory-rules
+  action:
+    - key: analyze-issue-context
+      name: Analyze issue context
+      function: analyzeIssueContext
+      actionVerb: GET
+      description: >
+        Given a Jira issue key, gathers the issue details and comments,
+        searches similar resolved issues and related Confluence pages, and
+        retrieves the team's stored fix rules ranked by match. Use this before
+        proposing any diagnosis.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: |
+            The Jira issue key to diagnose, for example SSP-101.
+    - key: record-resolution-rule
+      name: Record resolution rule
+      function: recordResolutionRule
+      actionVerb: CREATE
+      description: >
+        Persists a confirmed fix as a reusable team rule with confidence
+        tracking, merging duplicates by symptom signature, and returns a
+        Confluence-ready retrospective summary. Only call this after the user
+        confirms the issue is resolved.
+      inputs:
+        symptomSignature:
+          title: Symptom signature
+          type: string
+          required: true
+          description: |
+            A concise, general description of the failure pattern, for
+            example "REST API returns 503 after deployment".
+        rootCause:
+          title: Root cause
+          type: string
+          required: true
+          description: |
+            The confirmed underlying cause of the failure.
+        remediationSteps:
+          title: Remediation steps
+          type: string
+          required: true
+          description: |
+            The steps that actually fixed the issue, one step per line.
+        sourceIssueKey:
+          title: Source issue key
+          type: string
+          required: true
+          description: |
+            The Jira issue key where this fix was confirmed, for example
+            SSP-101.
+        tags:
+          title: Tags
+          type: string
+          required: false
+          description: |
+            Optional comma-separated tags, for example "api, timeout,
+            database".
+    - key: list-memory-rules
+      name: List memory rules
+      function: listMemoryRules
+      actionVerb: GET
+      description: >
+        Searches the team's accumulated fix rules by keyword or tag and
+        returns the matching rules plus library statistics (total rules and
+        total hits). Use when the user asks what the team already knows.
+      inputs:
+        query:
+          title: Keyword query
+          type: string
+          required: false
+          description: |
+            Optional keywords to filter rules, for example "timeout database".
+        tag:
+          title: Tag
+          type: string
+          required: false
+          description: |
+            Optional single tag to filter rules, for example "database".
+  jira:issuePanel:
+    - key: contextheal-issue-panel
+      title: ContextHeal Team Memory
+      description: Self-evolving fix-rule memory for this issue — matches, stats, and quick record.
+      icon: resource:contextheal-icon;contextheal-icon.svg
+      resource: contextheal-panel
+      render: native
+      resolver:
+        function: issuePanelResolver
+  function:
+    - key: analyzeIssueContext
+      handler: index.analyzeIssueContext
+    - key: recordResolutionRule
+      handler: index.recordResolutionRule
+    - key: listMemoryRules
+      handler: index.listMemoryRules
+    - key: issuePanelResolver
+      handler: index.issuePanelHandler
+resources:
+  - key: contextheal-panel
+    path: src/frontend/index.jsx
+  - key: contextheal-icon
+    path: static
+permissions:
+  scopes:
+    - read:jira-work
+    - read:confluence-content.all
+    - search:confluence
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/b1e57c42-eef5-43f5-83b2-492921bad3d7
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
